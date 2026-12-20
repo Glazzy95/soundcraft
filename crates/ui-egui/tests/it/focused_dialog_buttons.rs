@@ -445,6 +445,23 @@ fn file_new_lists_the_templates_folder_and_starts_from_the_one_picked_with_the_a
 }
 
 #[test]
+fn a_long_templates_folder_scrolls_in_its_list_and_keeps_the_rows_below_it_in_view() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut maker = soundcraft_engine::Engine::default();
+    for i in 0..40 {
+        maker.execute("session.save_template", &json!({"path": tmp.path().join(format!("T{i:02}.scraft")).to_string_lossy()})).unwrap();
+    }
+    let mut app = SoundApp::new(soundcraft_engine::Engine::default(), None, Services::default());
+    app.dialogs.template_dir = Some(tmp.path().to_path_buf());
+    menus::invoke_menu(&mut app, "session.new", "File > New...");
+    let mut h = harness(app);
+    until_templates_read(&mut h);
+    h.run_steps(2);
+    let top = h.query_all_by_label("Sample Rate").map(|n| n.rect().top()).fold(f32::INFINITY, f32::min);
+    assert!(top < 1000.0, "the Sample Rate row under the list is at y {top}, below the 1000-point window");
+}
+
+#[test]
 fn file_new_says_why_the_templates_folder_cannot_be_read_instead_of_calling_it_empty() {
     // A file where the folder should be cannot be listed on any platform, whoever runs the test.
     let tmp = tempfile::tempdir().unwrap();

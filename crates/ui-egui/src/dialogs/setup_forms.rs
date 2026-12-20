@@ -69,7 +69,10 @@ fn start_row(listed: &[Value], start: &str) -> Param {
         Some((path, label, detail))
     }));
     let options = options.into_iter().map(|(id, label, detail)| (id, label.into(), detail.into())).collect();
-    Param::new(START, text("Start from"), ParamKind::radio_with_details(options, Some(start.to_owned()))).on_change(start_picked)
+    // A long Templates folder scrolls in place, so the chosen template's preview stays in view.
+    Param::new(START, text("Start from"), ParamKind::radio_with_details(options, Some(start.to_owned())))
+        .on_change(start_picked)
+        .options_scroll_after(8)
 }
 
 /// The tracks and busses of the template New Session has chosen, under the starting points.
