@@ -16,6 +16,8 @@
 //!   advertised layout (2.0 once the host set the offline render mode through `clap.render`), -1.0
 //!   when they do not.
 //! - `org.soundcraft.test.mono_in`: the gain with a mono input port and a stereo output port.
+//! - `org.soundcraft.test.own_start`: the gain, which starts at 1 but reports a default of 0, as
+//!   Surge XT does for all its parameters.
 //! - `org.soundcraft.test.menu_isolation_a` and `.menu_isolation_b`: instruments with a shared
 //!   menu-search-only name token, so UI tests can match two controlled instruments and no effects.
 //!
@@ -73,6 +75,8 @@ static WIDE65_DESC: clap_plugin_descriptor = wide_desc(c"org.soundcraft.test.wid
 
 static MONO_IN_DESC: clap_plugin_descriptor = wide_desc(c"org.soundcraft.test.mono_in", c"Fixture Mono In");
 
+static OWN_START_DESC: clap_plugin_descriptor = wide_desc(c"org.soundcraft.test.own_start", c"Fixture Own Start");
+
 static GAIN_DESC: clap_plugin_descriptor = clap_plugin_descriptor {
     clap_version: CLAP_VERSION,
     id: c"org.soundcraft.test.gain".as_ptr(),
@@ -125,6 +129,8 @@ struct Fx {
     synth: bool,
     /// The input port is mono (the output stays stereo).
     mono_in: bool,
+    /// The default the gain parameter reports. The plugin starts at 1 whatever it is.
+    reported_gain: f64,
     /// `(ports per direction, channels per port)` for the wide fixtures.
     wide: Option<(u32, u32)>,
     gain: f64,
@@ -387,7 +393,7 @@ unsafe extern "C" fn params_get_info(p: *const clap_plugin, index: u32, info: *m
     let (id, name, flags, min, max, def): (clap_id, &CStr, u32, f64, f64, f64) = match index {
         0 if synth => (12, c"Volume", CLAP_PARAM_IS_AUTOMATABLE, 0.0, 2.0, 1.0),
         _ if synth => return false,
-        0 => (7, c"Gain", CLAP_PARAM_IS_AUTOMATABLE, 0.0, 2.0, 1.0),
+        0 => (7, c"Gain", CLAP_PARAM_IS_AUTOMATABLE, 0.0, 2.0, unsafe { fx(p) }.reported_gain),
         1 => (3, c"Mode", CLAP_PARAM_IS_STEPPED | CLAP_PARAM_IS_ENUM, 0.0, 2.0, 0.0),
         2 => (9, c"Secret", CLAP_PARAM_IS_HIDDEN, 0.0, 1.0, 0.0),
         _ => return false,
@@ -681,7 +687,7 @@ unsafe extern "C" fn on_main_thread(p: *const clap_plugin) {
 // ---- factory + entry ----
 
 unsafe extern "C" fn factory_count(_f: *const clap_plugin_factory) -> u32 {
-    8
+    9
 }
 
 unsafe extern "C" fn factory_desc(_f: *const clap_plugin_factory, i: u32) -> *const clap_plugin_descriptor {
@@ -694,6 +700,7 @@ unsafe extern "C" fn factory_desc(_f: *const clap_plugin_factory, i: u32) -> *co
         5 => &MONO_IN_DESC,
         6 => &MENU_ISOLATION_A_DESC,
         7 => &MENU_ISOLATION_B_DESC,
+        8 => &OWN_START_DESC,
         _ => std::ptr::null(),
     }
 }
@@ -716,6 +723,8 @@ unsafe extern "C" fn factory_create(_f: *const clap_plugin_factory, host: *const
         (&WIDE65_DESC as *const _, false, Some((1, 65)))
     } else if id == c"org.soundcraft.test.mono_in" {
         (&MONO_IN_DESC as *const _, false, None)
+    } else if id == c"org.soundcraft.test.own_start" {
+        (&OWN_START_DESC as *const _, false, None)
     } else {
         return std::ptr::null();
     };
@@ -737,6 +746,7 @@ unsafe extern "C" fn factory_create(_f: *const clap_plugin_factory, host: *const
         host,
         synth,
         mono_in: id == c"org.soundcraft.test.mono_in",
+        reported_gain: if id == c"org.soundcraft.test.own_start" { 0.0 } else { 1.0 },
         wide,
         gain: 1.0,
         mode: 0.0,
